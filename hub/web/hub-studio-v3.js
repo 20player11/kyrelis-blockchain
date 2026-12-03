@@ -1,3 +1,4 @@
+import {updateReceiveQr} from './payment-qr.js';
 const el=id=>document.getElementById(id);
 function mode(create){
   el('signin').setAttribute('aria-pressed',String(!create));el('signup').setAttribute('aria-pressed',String(create));
@@ -81,5 +82,5 @@ $('receiveCopy').onclick = async () => {
   catch { $('copyResult').textContent = 'Označ a zkopíruj adresu výše.'; }
 };
 
-function updateQr(){const amount=$('requestedAmount').value.trim().replace(',','.');const img=$('paymentQR');img.hidden=true;if(amount&&(!/^\d{1,8}(\.\d{1,6})?$/.test(amount)||Number(amount)===0)){ $('copyResult').textContent='Zadej kladnou částku s nejvýše šesti desetinnými místy.';return} $('copyResult').textContent='';img.onload=()=>img.hidden=false;img.onerror=()=>$('copyResult').textContent='QR není dostupný. Zkopíruj adresu.';img.src='/api/payment-qr?'+new URLSearchParams({address:live(),amount})}
+function updateQr(){updateReceiveQr($('paymentQR'),$('copyResult'),live(),$('requestedAmount').value)}
 $('requestedAmount').oninput=updateQr;$('receive').addEventListener('click',updateQr);
