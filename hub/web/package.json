@@ -2,7 +2,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node fix-bech32.cjs && vite build"
+    "build": "node fix-bech32.cjs && vite build",
+    "test": "node --test payment-qr.test.js"
   },
   "dependencies": {
     "@cosmjs/stargate": "0.38.1",

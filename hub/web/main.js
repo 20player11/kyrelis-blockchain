@@ -1,6 +1,7 @@
 import {TxRaw} from 'cosmjs-types/cosmos/tx/v1beta1/tx';
 import {SigningStargateClient} from '@cosmjs/stargate';
 import {fromBech32} from '@cosmjs/encoding';
+import {applyScannedQr} from './payment-qr.js';
 const $=id=>document.getElementById(id), chain=import.meta.env.VITE_CHAIN_ID, denom='ukyrl';
 const coin={coinDenom:'KYRL',coinMinimalDenom:denom,coinDecimals:6};
 let client,addr,csrf,busy=false;
@@ -28,7 +29,19 @@ function decimal(n){return (n/1000000n)+'.'+(n%1000000n).toString().padStart(6,'
 async function spendable(){const r=await fetch('/rest/cosmos/bank/v1beta1/spendable_balances/'+addr+'/by_denom?denom=ukyrl',{cache:'no-store'});if(!r.ok)throw Error('Disponibilní zůstatek se nepodařilo ověřit.');return BigInt((await r.json()).balance.amount)}
 $('maxAmount').onclick=async()=>{try{const n=await spendable();if(n<=sendFee)throw Error('Zůstatek nepokryje poplatek.');$('amount').value=decimal(n-sendFee)}catch(e){$('status').textContent=e.message}};
 $('scanAddress').onclick=()=>{if(!window.BarcodeDetector){$('status').textContent='Tento prohlížeč nepodporuje čtení QR z obrázku. Vlož adresu ručně.';return}$('qrFile').click()};
-$('qrFile').onchange=async e=>{let image;try{const file=e.target.files[0];if(!file)return;image=await createImageBitmap(file);const codes=await new BarcodeDetector({formats:['qr_code']}).detect(image);let to=codes[0]?.rawValue?.trim(),amount;if(to?.startsWith("kyrelis:")){const u=new URL(to);if(u.searchParams.get("chain")!==chain)throw Error();to=u.pathname;amount=u.searchParams.get("amount");if(!/^\d{1,8}(\.\d{1,6})?$/.test(amount))throw Error();}const k=fromBech32(to);if(k.prefix!=='kyr'||k.data.length!==20)throw Error();$('recipient').value=to;if(amount)$('amount').value=amount}catch{$('status').textContent='QR musí obsahovat platnou adresu kyr1.'}finally{image?.close();e.target.value=''}};
+$('qrFile').onchange=async e=>{
+ let image;
+ try{
+  const file=e.target.files[0];if(!file)return;
+  image=await createImageBitmap(file);
+  const codes=await new BarcodeDetector({formats:['qr_code']}).detect(image);
+  applyScannedQr(codes[0]?.rawValue,chain,fromBech32,$('recipient'),$('amount'));
+ }catch{
+  $('status').textContent='QR musí obsahovat platnou adresu kyr1 a u platebního požadavku správnou síť a kladnou částku.';
+ }finally{
+  image?.close();e.target.value='';
+ }
+};
 async function tx(action){
  const v=$('validators').value;let typeUrl,value;
  if(action==='send'){const to=$('recipient').value.trim();const parsed=fromBech32(to);if(parsed.prefix!=='kyr'||parsed.data.length!==20)throw Error('Neplatná adresa příjemce.');typeUrl='/cosmos.bank.v1beta1.MsgSend';value={fromAddress:addr,toAddress:to,amount:[{denom,amount:units('amount')}]};}
