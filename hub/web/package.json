@@ -6,7 +6,7 @@
     "test": "node --test payment-qr.test.js"
   },
   "dependencies": {
-    "@cosmjs/stargate": "0.38.1",
+    "@cosmjs/stargate": "0.39.0",
     "@cosmjs/encoding": "0.38.1"
   },
   "devDependencies": {
