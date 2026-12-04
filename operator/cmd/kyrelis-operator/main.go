@@ -22,7 +22,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
- "syscall"
 	"time"
 
 	"kyrelis.dev/operator/internal/realrpc"
@@ -73,24 +72,33 @@ type safeWriter struct{ r *runner }
 func (w safeWriter) Write(b []byte) (int, error) { w.r.appendLog(b); return len(b), nil }
 func (r *runner) begin(task, script string) error {
 	exe, err := os.Executable()
- if err != nil { return err }
- binary:=filepath.Join(filepath.Dir(exe),"kyrelisd.exe")
- home:=os.Getenv("KYRELIS_NODE_HOME")
- if home==""{home=filepath.Join(filepath.Dir(exe),"node-data")}
- var args []string
- switch task {
- case "check": args=[]string{"genesis","validate","--home",home}
- case "start": args=[]string{"start","--home",home,"--api.enable","--api.address","tcp://127.0.0.1:1317","--grpc.address","127.0.0.1:9090"}
- default:return errors.New("This release already contains the compiled KYRELIS node")
- }
- r.mu.Lock()
+	if err != nil {
+		return err
+	}
+	binary := filepath.Join(filepath.Dir(exe), "kyrelisd.exe")
+	home := os.Getenv("KYRELIS_NODE_HOME")
+	if home == "" {
+		home = filepath.Join(filepath.Dir(exe), "node-data")
+	}
+	var args []string
+	switch task {
+	case "check":
+		args = []string{"genesis", "validate", "--home", home}
+	case "start":
+		args = []string{"start", "--home", home, "--api.enable", "--api.address", "tcp://127.0.0.1:1317", "--grpc.address", "127.0.0.1:9090"}
+	default:
+		return errors.New("This release already contains the compiled KYRELIS node")
+	}
+	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.running {
 		return fmt.Errorf("Jiz probiha uloha: %s", r.task)
 	}
-	cmd := exec.Command(binary,args...)
- cmd.SysProcAttr=&syscall.SysProcAttr{CreationFlags:syscall.CREATE_NEW_PROCESS_GROUP}
- cmd.Stdout = safeWriter{r}
+	cmd, err := newManagedNodeCommand(binary, args)
+	if err != nil {
+		return err
+	}
+	cmd.Stdout = safeWriter{r}
 	cmd.Stderr = safeWriter{r}
 	r.task = task
 	r.running = true
@@ -122,10 +130,10 @@ func (r *runner) snapshot() map[string]any {
 func (r *runner) stop() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
- if !r.running || r.task!="start" || r.cmd==nil || r.cmd.Process==nil {return errors.New("No managed node is running")}
- result,_,err:=syscall.NewLazyDLL("kernel32.dll").NewProc("GenerateConsoleCtrlEvent").Call(1,uintptr(r.cmd.Process.Pid))
- if result==0{return err}
-	return nil
+	if !r.running || r.task != "start" || r.cmd == nil || r.cmd.Process == nil {
+		return errors.New("No managed node is running")
+	}
+	return stopManagedNodeProcess(r.cmd.Process)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
